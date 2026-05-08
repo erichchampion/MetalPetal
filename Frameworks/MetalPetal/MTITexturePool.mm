@@ -429,11 +429,14 @@ NS_AVAILABLE(10_15, 13_0)
 
 + (BOOL)isSupportedOnDevice:(id<MTLDevice>)device {
     // https://forums.developer.apple.com/thread/113223
-    // This is unfortunately a hardware limitation on pre-A12 devices. Texture resolutions must be padded out to powers of two internally. Non-heap allocations can use virtual memory tricks to minimize this cost but heaps cannot.
-    if ([device supportsFamily:MTLGPUFamilyApple5] || [device supportsFamily:MTLGPUFamilyMac1] || [device supportsFamily:MTLGPUFamilyMacCatalyst1]) {
-        return YES;
-    }
-    return NO;
+    // Heap texture pool requires A12+ (Apple5) to avoid power-of-two padding.
+    // iOS 17+ and macOS 13+ always qualify; tvOS still needs a runtime check
+    // because Apple TV HD (A8) is supported through tvOS 16.
+#if TARGET_OS_TV
+    return [device supportsFamily:MTLGPUFamilyApple5];
+#else
+    return YES;
+#endif
 }
 
 @end

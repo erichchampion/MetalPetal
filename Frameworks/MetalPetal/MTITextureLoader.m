@@ -104,13 +104,6 @@
             shouldFallbackToMTKTextureLoader = YES;
         }
         
-        #if TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST && !TARGET_OS_TV
-        //Workaround for #64. See https://github.com/MetalPetal/MetalPetal/issues/64
-        if (![_device supportsFeatureSet:MTLFeatureSet_iOS_GPUFamily2_v1]) {
-            shouldFallbackToMTKTextureLoader = YES;
-        }
-        #endif
-        
         if (shouldFallbackToMTKTextureLoader) {
             // We do not currently support these features, so fallback to `MTKTextureLoader`. This may degrade texture loading performance. (Loading a CVPixelBuffer is much faster)
             CIImage *placeholder = [[CIImage imageWithColor:CIColor.blackColor] imageByCroppingToRect:CGRectMake(0, 0, properties.pixelWidth, properties.pixelHeight)];

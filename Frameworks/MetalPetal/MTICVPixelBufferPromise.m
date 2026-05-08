@@ -290,7 +290,7 @@ static MTLPixelFormat MTIMTLPixelFormatForCVPixelFormatType(OSType type, BOOL sR
                 BOOL isFullYUVRange = (pixelFormatType == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? YES : NO);
                 
                 MTIYUVColorConversion const *preferredConversion = nil;
-                CFTypeRef colorAttachments = CVBufferGetAttachment(self.pixelBuffer, kCVImageBufferYCbCrMatrixKey, NULL);
+                CFTypeRef colorAttachments = CVBufferCopyAttachment(self.pixelBuffer, kCVImageBufferYCbCrMatrixKey, NULL);
                 if (colorAttachments != NULL) {
                     if (CFStringCompare(colorAttachments, kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
                         if (isFullYUVRange) {
@@ -301,6 +301,7 @@ static MTLPixelFormat MTIMTLPixelFormatForCVPixelFormatType(OSType type, BOOL sR
                     } else {
                         preferredConversion = &MTIYUVColorConversion709;
                     }
+                    CFRelease(colorAttachments);
                 } else {
                     if (isFullYUVRange) {
                         preferredConversion = &MTIYUVColorConversion601FullRange;
@@ -394,30 +395,6 @@ static MTLPixelFormat MTIMTLPixelFormatForCVPixelFormatType(OSType type, BOOL sR
                 }
                 return nil;
             }
-            
-            #if TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST && !TARGET_OS_TV
-            //Workaround for #64. See https://github.com/MetalPetal/MetalPetal/issues/64
-            if (![renderingContext.context.device supportsFeatureSet:MTLFeatureSet_iOS_GPUFamily2_v1]) {
-                NSError *error;
-                MTIImagePromiseRenderTarget *renderTarget = [renderingContext.context newRenderTargetWithReusableTextureDescriptor:textureDescriptor.newMTITextureDescriptor error:&error];
-                if (error) {
-                    if (inOutError) {
-                        *inOutError = error;
-                    }
-                    return nil;
-                }
-                id<MTLBlitCommandEncoder> commandEncoder = [renderingContext.commandBuffer blitCommandEncoder];
-                if (!commandEncoder) {
-                    if (inOutError) {
-                        *inOutError = MTIErrorCreate(MTIErrorFailedToCreateCommandEncoder, nil);
-                    }
-                    return nil;
-                }
-                [commandEncoder copyFromTexture:cvMetalTexture.texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(cvMetalTexture.texture.width, cvMetalTexture.texture.height, cvMetalTexture.texture.depth) toTexture:renderTarget.texture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
-                [commandEncoder endEncoding];
-                return renderTarget;
-            }
-            #endif
             
             return [renderingContext.context newRenderTargetWithTexture:cvMetalTexture.texture];
         } break;

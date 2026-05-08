@@ -656,9 +656,8 @@ __attribute__((objc_subclassing_restricted))
                 renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionLoad;
                 commandEncoder = [renderingContext.commandBuffer renderCommandEncoderWithDescriptor:renderPassDescriptor];
             #else
-                //we are on macOS, use textureBarrier.
                 #if TARGET_OS_OSX
-                    [commandEncoder textureBarrier];
+                    [commandEncoder memoryBarrierWithScope:MTLBarrierScopeTextures afterStages:MTLRenderStageFragment beforeStages:MTLRenderStageFragment];
                 #else
                     #error Unsupported OS
                 #endif

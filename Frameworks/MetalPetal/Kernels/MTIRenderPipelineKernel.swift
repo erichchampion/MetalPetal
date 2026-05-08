@@ -48,7 +48,9 @@ extension MTIRenderPipelineKernel {
 extension Array where Element == MTIRenderCommand {
     
     public func makeImage(rasterSampleCount: Int = 1, dimension: MTITextureDimensions, pixelFormat: MTLPixelFormat = .unspecified) -> MTIImage {
-        MTIRenderCommand.images(byPerforming: self, rasterSampleCount: UInt(rasterSampleCount), outputDescriptors: [MTIRenderPassOutputDescriptor(dimensions: dimension, pixelFormat: pixelFormat)]).first!
+        let results = MTIRenderCommand.images(byPerforming: self, rasterSampleCount: UInt(rasterSampleCount), outputDescriptors: [MTIRenderPassOutputDescriptor(dimensions: dimension, pixelFormat: pixelFormat)])
+        precondition(!results.isEmpty, "MTIRenderCommand.images returned an empty array for a single output descriptor.")
+        return results[0]
     }
     
     public func makeImages(rasterSampleCount: Int = 1, outputDescriptors: [MTIRenderPassOutputDescriptor]) -> [MTIImage] {

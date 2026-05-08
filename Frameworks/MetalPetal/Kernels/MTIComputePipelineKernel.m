@@ -130,7 +130,7 @@ __attribute__((objc_subclassing_restricted))
     }
     [commandEncoder setTexture:renderTarget.texture atIndex:index];
     
-    [MTIFunctionArgumentsEncoder encodeArguments:computePipeline.reflection.arguments values:self.functionParameters functionType:MTLFunctionTypeKernel encoder:commandEncoder error:&error];
+    [MTIFunctionArgumentsEncoder encodeArguments:computePipeline.reflection.bindings values:self.functionParameters functionType:MTLFunctionTypeKernel encoder:commandEncoder error:&error];
     
     if (error) {
         [commandEncoder endEncoding];
@@ -157,25 +157,15 @@ __attribute__((objc_subclassing_restricted))
     }
     
     #if TARGET_OS_TV
-        [commandEncoder dispatchThreadgroups:threadgroupsPerGrid threadsPerThreadgroup:threadsPerThreadgroup];
-    #else
-        BOOL supportsNonUniformThreadgroupSize = NO;
-        
-        #if TARGET_OS_IPHONE
-            #if TARGET_OS_MACCATALYST
-                supportsNonUniformThreadgroupSize = [renderingContext.context.device supportsFamily:MTLGPUFamilyMacCatalyst1];
-            #else
-                supportsNonUniformThreadgroupSize = [renderingContext.context.device supportsFeatureSet:MTLFeatureSet_iOS_GPUFamily4_v1];
-            #endif
-        #else
-            supportsNonUniformThreadgroupSize = [renderingContext.context.device supportsFeatureSet:MTLFeatureSet_macOS_GPUFamily1_v3];
-        #endif
-    
-        if (supportsNonUniformThreadgroupSize) {
+        // Apple TV HD (A8 = GPUFamily Apple2) does not support non-uniform dispatch.
+        if ([renderingContext.context.device supportsFamily:MTLGPUFamilyApple4]) {
             [commandEncoder dispatchThreads:threadsPerGrid threadsPerThreadgroup:threadsPerThreadgroup];
         } else {
             [commandEncoder dispatchThreadgroups:threadgroupsPerGrid threadsPerThreadgroup:threadsPerThreadgroup];
         }
+    #else
+        // iOS 17+ (A12+) and macOS 13+ always support non-uniform threadgroup dispatch.
+        [commandEncoder dispatchThreads:threadsPerGrid threadsPerThreadgroup:threadsPerThreadgroup];
     #endif
 
     [commandEncoder endEncoding];

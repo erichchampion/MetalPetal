@@ -304,9 +304,9 @@ __attribute__((objc_subclassing_restricted))
         
         [commandEncoder setRenderPipelineState:renderPipeline.state];
         
-        for (MTLArgument *argument in renderPipeline.reflection.vertexArguments) {
-            if (argument.type == MTLArgumentTypeTexture) {
-                NSUInteger index = argument.index;
+        for (id<MTLBinding> binding in renderPipeline.reflection.vertexBindings) {
+            if (binding.type == MTLBindingTypeTexture) {
+                NSUInteger index = binding.index;
                 if (index < command.images.count) {
                     id<MTLTexture> texture = [renderingContext resolvedTextureForImage:command.images[index]];
                     id<MTLSamplerState> samplerState = [renderingContext resolvedSamplerStateForImage:command.images[index]];
@@ -318,7 +318,7 @@ __attribute__((objc_subclassing_restricted))
                         NSDictionary *userInfo = @{
                             @"kernel": command.kernel,
                             @"stage": @"vertex",
-                            @"argument": argument.name
+                            @"argument": binding.name
                         };
                         *inOutError = MTIErrorCreate(MTIErrorTextureBindingFailed, userInfo);
                     }
@@ -327,10 +327,10 @@ __attribute__((objc_subclassing_restricted))
                 }
             }
         }
-        
-        for (MTLArgument *argument in renderPipeline.reflection.fragmentArguments) {
-            if (argument.type == MTLArgumentTypeTexture) {
-                NSUInteger index = argument.index;
+
+        for (id<MTLBinding> binding in renderPipeline.reflection.fragmentBindings) {
+            if (binding.type == MTLBindingTypeTexture) {
+                NSUInteger index = binding.index;
                 if (index < command.images.count) {
                     id<MTLTexture> texture = [renderingContext resolvedTextureForImage:command.images[index]];
                     id<MTLSamplerState> samplerState = [renderingContext resolvedSamplerStateForImage:command.images[index]];
@@ -342,7 +342,7 @@ __attribute__((objc_subclassing_restricted))
                         NSDictionary *userInfo = @{
                             @"kernel": command.kernel,
                             @"stage": @"fragment",
-                            @"argument": argument.name
+                            @"argument": binding.name
                         };
                         *inOutError = MTIErrorCreate(MTIErrorTextureBindingFailed, userInfo);
                     }
@@ -354,7 +354,7 @@ __attribute__((objc_subclassing_restricted))
                 
         //encode parameters
         if (command.parameters.count > 0) {
-            [MTIFunctionArgumentsEncoder encodeArguments:renderPipeline.reflection.vertexArguments values:command.parameters functionType:MTLFunctionTypeVertex encoder:commandEncoder error:&error];
+            [MTIFunctionArgumentsEncoder encodeArguments:renderPipeline.reflection.vertexBindings values:command.parameters functionType:MTLFunctionTypeVertex encoder:commandEncoder error:&error];
             if (error) {
                 NSAssert(NO, @"Cannot encode vertex arguments: %@", error);
                 if (inOutError) {
@@ -364,7 +364,7 @@ __attribute__((objc_subclassing_restricted))
                 return nil;
             }
             
-            [MTIFunctionArgumentsEncoder encodeArguments:renderPipeline.reflection.fragmentArguments values:command.parameters functionType:MTLFunctionTypeFragment encoder:commandEncoder error:&error];
+            [MTIFunctionArgumentsEncoder encodeArguments:renderPipeline.reflection.fragmentBindings values:command.parameters functionType:MTLFunctionTypeFragment encoder:commandEncoder error:&error];
             if (error) {
                 NSAssert(NO, @"Cannot encode fragment arguments: %@", error);
                 if (inOutError) {

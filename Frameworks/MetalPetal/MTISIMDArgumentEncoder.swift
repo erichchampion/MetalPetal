@@ -190,24 +190,8 @@ import MetalPetalObjectiveC.Core
     
     @inline(__always)
     private static func bufferDataType(for argument: Any) -> MTLDataType? {
-        if let argument = argument as? MTLArgument {
-            return argument.bufferDataType
-        }
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, *) {
-            if let binding = argument as AnyObject?,
-               binding.responds(to: Selector(("bufferDataType"))) {
-                if binding.responds(to: Selector(("type"))),
-                   let typeValue = binding.value(forKey: "type") as? NSNumber,
-                   typeValue.uintValue != UInt(MTLBindingType.buffer.rawValue) {
-                    return nil
-                }
-                if let value = binding.value(forKey: "bufferDataType") as? NSNumber,
-                   let dataType = MTLDataType(rawValue: value.uintValue) {
-                    return dataType
-                }
-            }
-        }
-        return nil
+        guard let binding = argument as? any MTLBufferBinding else { return nil }
+        return binding.bufferDataType
     }
 
     private static func encode<T>(_ value: T, proxy: MTIFunctionArgumentEncodingProxy) {

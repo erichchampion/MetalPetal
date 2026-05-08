@@ -23,11 +23,7 @@ final class UtilitiesTests: XCTestCase {
                                  values: [String: Any],
                                  functionType: MTLFunctionType,
                                  encoder: MTLCommandEncoder) throws {
-        if #available(macOS 13.0, iOS 16.0, tvOS 16.0, *) {
-            try MTIFunctionArgumentsEncoder.encode(reflection.bindings as [Any], values: values, functionType: functionType, encoder: encoder)
-        } else {
-            try MTIFunctionArgumentsEncoder.encode(reflection.arguments, values: values, functionType: functionType, encoder: encoder)
-        }
+        try MTIFunctionArgumentsEncoder.encode(reflection.bindings, values: values, functionType: functionType, encoder: encoder)
     }
     
     func testLock() throws {
@@ -44,22 +40,23 @@ final class UtilitiesTests: XCTestCase {
     func testWeakToStrongTable() throws {
         class Key {}
         class Value {}
+        class WeakRef { weak var value: Value? }
         let table = MTIWeakToStrongObjectsMapTable<Key,Value>()
-        
+
         var key: Key? = Key()
         var value: Value? = Value()
         table.setObject(value!, forKey: key!)
-        
-        weak var weakValue = value
+
+        let weakRef = WeakRef()
+        weakRef.value = value
         value = nil
-        
-        XCTAssert(weakValue != nil)
-        
-        XCTAssert(table.object(forKey: key!) === weakValue)
-        
+
+        XCTAssert(weakRef.value != nil)
+        XCTAssert(table.object(forKey: key!) === weakRef.value)
+
         key = nil
-        
-        XCTAssert(weakValue == nil)
+
+        XCTAssert(weakRef.value == nil)
     }
     
     func testMTILayerModel() throws {

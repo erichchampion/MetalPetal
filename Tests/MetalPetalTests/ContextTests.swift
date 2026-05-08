@@ -71,14 +71,12 @@ final class ContextOptionsTests: XCTestCase {
         }
         
         do {
-            if #available(iOS 13.0, macOS 10.15, *) {
-                if let device = MTLCreateSystemDefaultDevice(), MTIHeapTexturePool.isSupported(on: device) {
-                    let options = MTIContextOptions()
-                    options.texturePoolClass = MTIHeapTexturePool.self
-                    let context = try makeContext(options: options)
-                    let texturePool = (context.value(forKeyPath: "texturePool") as? NSObject)
-                    XCTAssert(texturePool?.isKind(of: MTIHeapTexturePool.self) == true)
-                }
+            if let device = MTLCreateSystemDefaultDevice(), MTIHeapTexturePool.isSupported(on: device) {
+                let options = MTIContextOptions()
+                options.texturePoolClass = MTIHeapTexturePool.self
+                let context = try makeContext(options: options)
+                let texturePool = (context.value(forKeyPath: "texturePool") as? NSObject)
+                XCTAssert(texturePool?.isKind(of: MTIHeapTexturePool.self) == true)
             }
         }
     }

@@ -26,7 +26,6 @@
 #import "MTITextureLoader.h"
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 
-// TODO: Remove this in swift 5.3. https://github.com/apple/swift-evolution/blob/master/proposals/0271-package-manager-resources.md
 #if __has_include("MTISwiftPMBuiltinLibrarySupport.h")
 #import "MTISwiftPMBuiltinLibrarySupport.h"
 #endif
@@ -55,7 +54,6 @@ static NSBundle * MTIDefaultBuiltinLibraryBundle(void) {
             #if METALPETAL_DEFAULT_LIBRARY_IN_BUNDLE
             bundle = [NSBundle bundleWithURL:[[NSBundle bundleForClass:MTIContext.class] URLForResource:@"MetalPetal" withExtension:@"bundle"]];
             #else
-                // TODO: Remove this in swift 5.3. https://github.com/apple/swift-evolution/blob/master/proposals/0271-package-manager-resources.md
                 #if __has_include("MTISwiftPMBuiltinLibrarySupport.h")
                 bundle = nil;
                 #else
@@ -76,7 +74,6 @@ static NSBundle * MTIDefaultBuiltinLibraryBundle(void) {
         _automaticallyReclaimsResources = YES;
         _label = MTIContextDefaultLabel;
         
-        // TODO: Remove this in swift 5.3. https://github.com/apple/swift-evolution/blob/master/proposals/0271-package-manager-resources.md
         #if __has_include("MTISwiftPMBuiltinLibrarySupport.h")
         _defaultLibraryURL = _MTISwiftPMBuiltinLibrarySourceURL();
         #else
@@ -222,7 +219,7 @@ static void MTIContextEnumerateAllInstances(void (^enumerator)(MTIContext *conte
             defaultLibrary = [MTILibrarySourceRegistration.sharedRegistration newLibraryWithURL:options.defaultLibraryURL device:device error:&libraryError];
         } else {
             if (options.defaultLibraryURL.path) {
-                defaultLibrary = [device newLibraryWithFile:options.defaultLibraryURL.path error:&libraryError];
+                defaultLibrary = [device newLibraryWithURL:options.defaultLibraryURL error:&libraryError];
             } else {
                 NSAssert(NO, @"Default library not found.");
                 libraryError = MTIErrorCreate(MTIErrorDefaultLibraryNotFound, @{
@@ -489,7 +486,7 @@ static NSString * const MTIContextRenderingLockNotLockedErrorDescription = @"Con
         if ([URL.scheme isEqualToString:MTIURLSchemeForLibraryWithSource]) {
             library = [MTILibrarySourceRegistration.sharedRegistration newLibraryWithURL:URL device:self.device error:error];
         } else {
-            library = [self.device newLibraryWithFile:URL.path error:error];
+            library = [self.device newLibraryWithURL:URL error:error];
         }
         if (library) {
             self.libraryCache[URL] = library;
@@ -551,7 +548,7 @@ static NSString * const MTIContextRenderingLockNotLockedErrorDescription = @"Con
         MTLRenderPipelineDescriptor *key = [renderPipelineDescriptor copy];
         MTLRenderPipelineReflection *reflection; //get reflection
         NSError *error = nil;
-        id<MTLRenderPipelineState> renderPipelineState = [self.device newRenderPipelineStateWithDescriptor:renderPipelineDescriptor options:MTLPipelineOptionArgumentInfo reflection:&reflection error:&error];
+        id<MTLRenderPipelineState> renderPipelineState = [self.device newRenderPipelineStateWithDescriptor:renderPipelineDescriptor options:MTLPipelineOptionBindingInfo reflection:&reflection error:&error];
         if (renderPipelineState && !error) {
             renderPipeline = [[MTIRenderPipeline alloc] initWithState:renderPipelineState reflection:reflection];
             self.renderPipelineCache[key] = renderPipeline;
@@ -572,7 +569,7 @@ static NSString * const MTIContextRenderingLockNotLockedErrorDescription = @"Con
         MTLComputePipelineDescriptor *key = [computePipelineDescriptor copy];
         MTLComputePipelineReflection *reflection; //get reflection
         NSError *error = nil;
-        id<MTLComputePipelineState> computePipelineState = [self.device newComputePipelineStateWithDescriptor:computePipelineDescriptor options:MTLPipelineOptionArgumentInfo reflection:&reflection error:&error];
+        id<MTLComputePipelineState> computePipelineState = [self.device newComputePipelineStateWithDescriptor:computePipelineDescriptor options:MTLPipelineOptionBindingInfo reflection:&reflection error:&error];
         if (computePipelineState && !error) {
             computePipeline = [[MTIComputePipeline alloc] initWithState:computePipelineState reflection:reflection];
             self.computePipelineCache[key] = computePipeline;
