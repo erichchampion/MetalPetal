@@ -71,7 +71,7 @@ NS_AVAILABLE(10_15, 13_0)
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device NS_DESIGNATED_INITIALIZER;
 
-/// MTIHeapTexturePool supports MTLGPUFamilyApple5 (See https://forums.developer.apple.com/thread/113223), MTLGPUFamilyMac1 and MTLGPUFamilyMacCatalyst1 devices.
+/// MTIHeapTexturePool requires MTLGPUFamilyApple5 or later on tvOS; iOS 17+ and macOS 13+ always qualify. See https://forums.developer.apple.com/thread/113223
 + (BOOL)isSupportedOnDevice:(id<MTLDevice>)device;
 
 @end

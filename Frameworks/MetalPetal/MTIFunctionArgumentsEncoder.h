@@ -28,7 +28,7 @@ __attribute__((objc_subclassing_restricted))
 
 + (instancetype)new NS_UNAVAILABLE;
 
-+ (BOOL)encodeArguments:(NSArray *)arguments
++ (BOOL)encodeArguments:(NSArray<id<MTLBinding>> *)arguments
                  values:(NSDictionary<NSString *, id> *)parameters
            functionType:(MTLFunctionType)functionType
                 encoder:(id<MTLCommandEncoder>)encoder

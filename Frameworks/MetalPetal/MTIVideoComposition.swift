@@ -81,9 +81,15 @@ public class MTIAsyncVideoCompositionRequestHandler {
     private struct Track {
         let id: CMPersistentTrackID
         let preferredTransform: CGAffineTransform
-        init(track: AVAssetTrack) {
-            self.id = track.trackID
-            self.preferredTransform = track.preferredTransform
+
+        init(id: CMPersistentTrackID, preferredTransform: CGAffineTransform) {
+            self.id = id
+            self.preferredTransform = preferredTransform
+        }
+
+        static func load(from track: AVAssetTrack) async throws -> Track {
+            let transform = try await track.load(.preferredTransform)
+            return Track(id: track.trackID, preferredTransform: transform)
         }
     }
     
@@ -92,23 +98,42 @@ public class MTIAsyncVideoCompositionRequestHandler {
     private let filter: (Request) throws -> MTIImage
     private let queue: DispatchQueue?
     
-    @available(*, deprecated, message: "Use init(context:tracks:on:filter:) instead.")
-    public init(context: MTIContext, tracks: [AVAssetTrack], queue: DispatchQueue = .main, filter: @escaping (Request) throws -> MTIImage) {
-        assert(tracks.count > 0)
-        self.tracks = tracks.map(Track.init(track:))
+    private init(tracks: [Track], context: MTIContext, filter: @escaping (Request) throws -> MTIImage, queue: DispatchQueue?) {
+        self.tracks = tracks
         self.context = context
         self.filter = filter
         self.queue = queue
     }
-    
-    /// Initialize a new `MTIAsyncVideoCompositionRequestHandler` object that can handle `MTIMutableVideoCompositionRequest` on the specified `queue` using `filter`.
-    /// If the `queue` is nil, the `filter` block runs directly on the queue where `handle(request:)` is called.
-    public init(context: MTIContext, tracks: [AVAssetTrack], on queue: DispatchQueue?, filter: @escaping (Request) throws -> MTIImage) {
+
+    @available(*, deprecated, message: "Use init(context:tracks:on:filter:) instead.")
+    public init(context: MTIContext, tracks: [AVAssetTrack], queue: DispatchQueue = .main, filter: @escaping (Request) throws -> MTIImage) {
         assert(tracks.count > 0)
-        self.tracks = tracks.map(Track.init(track:))
+        self.tracks = tracks.map { Track(id: $0.trackID, preferredTransform: $0.preferredTransform) }
         self.context = context
         self.filter = filter
         self.queue = queue
+    }
+
+    /// Initialize a new `MTIAsyncVideoCompositionRequestHandler` object that can handle `MTIMutableVideoCompositionRequest` on the specified `queue` using `filter`.
+    /// If the `queue` is nil, the `filter` block runs directly on the queue where `handle(request:)` is called.
+    @available(*, deprecated, message: "Use make(context:tracks:on:filter:) instead.")
+    public init(context: MTIContext, tracks: [AVAssetTrack], on queue: DispatchQueue?, filter: @escaping (Request) throws -> MTIImage) {
+        assert(tracks.count > 0)
+        self.tracks = tracks.map { Track(id: $0.trackID, preferredTransform: $0.preferredTransform) }
+        self.context = context
+        self.filter = filter
+        self.queue = queue
+    }
+
+    /// Creates a new `MTIAsyncVideoCompositionRequestHandler` using the async track-loading APIs.
+    public static func make(context: MTIContext, tracks: [AVAssetTrack], on queue: DispatchQueue?, filter: @escaping (Request) throws -> MTIImage) async throws -> MTIAsyncVideoCompositionRequestHandler {
+        assert(tracks.count > 0)
+        var loadedTracks: [Track] = []
+        loadedTracks.reserveCapacity(tracks.count)
+        for track in tracks {
+            loadedTracks.append(try await Track.load(from: track))
+        }
+        return MTIAsyncVideoCompositionRequestHandler(tracks: loadedTracks, context: context, filter: filter, queue: queue)
     }
     
     private static func makeTransformedSourceImage(from request: MTIMutableVideoCompositionRequest, track: Track) -> MTIImage? {
@@ -340,7 +365,6 @@ public class MTIVideoComposition {
         set { self.videoComposition.renderSize = newValue }
     }
     
-    @available(iOS 11.0, macOS 10.14, *)
     public var renderScale: Float {
         get { self.videoComposition.renderScale }
         set { self.videoComposition.renderScale = newValue }
@@ -362,25 +386,58 @@ public class MTIVideoComposition {
     }
     
     private let videoComposition: AVMutableVideoComposition
-    
+
     public func makeAVVideoComposition() -> AVVideoComposition {
         return self.videoComposition.copy() as! AVVideoComposition
     }
-    
-    /// Creates a new instance of `MTIVideoComposition` with values and instructions suitable for presenting and processing the video tracks of the specified asset according to its temporal and geometric properties and those of its tracks.
-    ///
-    /// For best performance, ensure that the duration and tracks properties of the asset are already loaded before invoking this method.
+
+    private init(asset: AVAsset, videoComposition: AVMutableVideoComposition) {
+        self.asset = asset
+        self.videoComposition = videoComposition
+    }
+
+    /// Creates a new instance of `MTIVideoComposition` using the async AVFoundation loading APIs.
     ///
     /// The created `MTIVideoComposition` will have the following values for its properties:
     /// - If the asset has exactly one video track, the original timing of the source video track will be used. If the asset has more than one video track, and the nominal frame rate of any of video tracks is known, the reciprocal of the greatest known nominalFrameRate will be used as the value of frameDuration. Otherwise, a default framerate of 30fps is used.
     /// - If the specified asset is an instance of AVComposition, the renderSize will be set to the naturalSize of the AVComposition; otherwise the renderSize will be set to a value that encompasses all of the asset's video tracks.
     /// - A renderScale of 1.0.
+    public static func make(asset inputAsset: AVAsset, context: MTIContext, queue: DispatchQueue?, filter: @escaping (MTIAsyncVideoCompositionRequestHandler.Request) throws -> MTIImage) async throws -> MTIVideoComposition {
+        let asset = inputAsset.copy() as! AVAsset
+        let videoComposition = AVMutableVideoComposition(propertiesOf: asset)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+
+        /// AVMutableVideoComposition's renderSize property is buggy with some assets. Calculate the renderSize here based on the documentation of `AVMutableVideoComposition(propertiesOf:)`
+        if let composition = asset as? AVComposition {
+            videoComposition.renderSize = composition.naturalSize
+        } else {
+            var renderSize: CGSize = .zero
+            for videoTrack in videoTracks {
+                let naturalSize = try await videoTrack.load(.naturalSize)
+                let preferredTransform = try await videoTrack.load(.preferredTransform)
+                let size = naturalSize.applying(preferredTransform)
+                renderSize.width = max(renderSize.width, abs(size.width))
+                renderSize.height = max(renderSize.height, abs(size.height))
+            }
+            videoComposition.renderSize = renderSize
+        }
+
+        videoComposition.customVideoCompositorClass = Compositor.self
+        let handler = try await MTIAsyncVideoCompositionRequestHandler.make(context: context, tracks: videoTracks, on: queue, filter: filter)
+        videoComposition.instructions = [Compositor.Instruction(handler: handler.handle(request:), timeRange: CMTimeRange(start: .zero, duration: CMTime(value: CMTimeValue.max, timescale: 48000)))]
+        return MTIVideoComposition(asset: asset, videoComposition: videoComposition)
+    }
+
+    /// Creates a new instance of `MTIVideoComposition` with values and instructions suitable for presenting and processing the video tracks of the specified asset.
+    ///
+    /// For best performance, ensure that the duration and tracks properties of the asset are already loaded before invoking this method.
+    @available(*, deprecated, message: "Use the async make(asset:context:queue:filter:) factory instead.")
     public init(asset inputAsset: AVAsset, context: MTIContext, queue: DispatchQueue?, filter: @escaping (MTIAsyncVideoCompositionRequestHandler.Request) throws -> MTIImage) {
         asset = inputAsset.copy() as! AVAsset
         videoComposition = AVMutableVideoComposition(propertiesOf: asset)
         let videoTracks = asset.tracks(withMediaType: .video)
-        
-        /// AVMutableVideoComposition's renderSize property is buggy with some assets. Calculate the renderSize here based on the documentation of `AVMutableVideoComposition(propertiesOf:)`
+
+        /// AVMutableVideoComposition's renderSize property is buggy with some assets.
         if let composition = asset as? AVComposition {
             videoComposition.renderSize = composition.naturalSize
         } else {
@@ -392,7 +449,7 @@ public class MTIVideoComposition {
             }
             videoComposition.renderSize = renderSize
         }
-        
+
         videoComposition.customVideoCompositorClass = Compositor.self
         let handler = MTIAsyncVideoCompositionRequestHandler(context: context, tracks: videoTracks, on: queue, filter: filter)
         videoComposition.instructions = [Compositor.Instruction(handler: handler.handle(request:), timeRange: CMTimeRange(start: .zero, duration: CMTime(value: CMTimeValue.max, timescale: 48000)))]

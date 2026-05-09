@@ -10,113 +10,8 @@
 #import "MTIVector.h"
 #import "MTIError.h"
 #import "MTIBuffer.h"
-#import <TargetConditionals.h>
 
-#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 160000
-#define MTI_HAS_METAL_BINDING_REFLECTION 1
-#elif defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 130000
-#define MTI_HAS_METAL_BINDING_REFLECTION 1
-#elif defined(__TV_OS_VERSION_MAX_ALLOWED) && __TV_OS_VERSION_MAX_ALLOWED >= 160000
-#define MTI_HAS_METAL_BINDING_REFLECTION 1
-#else
-#define MTI_HAS_METAL_BINDING_REFLECTION 0
-#endif
-
-static const NSUInteger MTILegacyArgumentTypeBuffer = 0;
 static const MTLDataType MTIArgumentDataTypeInvalid = (MTLDataType)NSIntegerMax;
-
-@protocol MTLLegacyArgument <NSObject>
-@property (readonly) NSString *name;
-@property (readonly) NSUInteger index;
-@property (readonly, getter=isActive) BOOL active;
-@property (readonly) NSUInteger type;
-@property (readonly) NSUInteger bufferDataSize;
-@property (readonly) NSUInteger bufferDataType;
-@end
-
-static Class MTILegacyArgumentClass(void) {
-    static Class cls;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cls = NSClassFromString(@"MTLArgument");
-    });
-    return cls;
-}
-
-static BOOL MTIArgumentIsLegacyArgument(id argument) {
-    Class legacyClass = MTILegacyArgumentClass();
-    return legacyClass && [argument isKindOfClass:legacyClass];
-}
-
-static NSString * MTIArgumentGetName(id argument) {
-#if MTI_HAS_METAL_BINDING_REFLECTION
-    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, *)) {
-        if ([argument conformsToProtocol:@protocol(MTLBinding)]) {
-            return [(id<MTLBinding>)argument name];
-        }
-    }
-#endif
-    if (MTIArgumentIsLegacyArgument(argument)) {
-        return [(id<MTLLegacyArgument>)argument name];
-    }
-    return nil;
-}
-
-static NSUInteger MTIArgumentGetIndex(id argument) {
-#if MTI_HAS_METAL_BINDING_REFLECTION
-    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, *)) {
-        if ([argument conformsToProtocol:@protocol(MTLBinding)]) {
-            return [(id<MTLBinding>)argument index];
-        }
-    }
-#endif
-    if (MTIArgumentIsLegacyArgument(argument)) {
-        return [(id<MTLLegacyArgument>)argument index];
-    }
-    return NSNotFound;
-}
-
-static BOOL MTIArgumentIsBuffer(id argument) {
-#if MTI_HAS_METAL_BINDING_REFLECTION
-    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, *)) {
-        if ([argument conformsToProtocol:@protocol(MTLBinding)]) {
-            return [(id<MTLBinding>)argument type] == MTLBindingTypeBuffer;
-        }
-    }
-#endif
-    if (MTIArgumentIsLegacyArgument(argument)) {
-        return [(id<MTLLegacyArgument>)argument type] == MTILegacyArgumentTypeBuffer;
-    }
-    return NO;
-}
-
-static NSUInteger MTIArgumentGetBufferDataSize(id argument) {
-#if MTI_HAS_METAL_BINDING_REFLECTION
-    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, *)) {
-        if ([argument conformsToProtocol:@protocol(MTLBufferBinding)]) {
-            return [(id<MTLBufferBinding>)argument bufferDataSize];
-        }
-    }
-#endif
-    if (MTIArgumentIsLegacyArgument(argument)) {
-        return [(id<MTLLegacyArgument>)argument bufferDataSize];
-    }
-    return 0;
-}
-
-static MTLDataType MTIArgumentGetBufferDataType(id argument) {
-#if MTI_HAS_METAL_BINDING_REFLECTION
-    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, *)) {
-        if ([argument conformsToProtocol:@protocol(MTLBufferBinding)]) {
-            return [(id<MTLBufferBinding>)argument bufferDataType];
-        }
-    }
-#endif
-    if (MTIArgumentIsLegacyArgument(argument)) {
-        return (MTLDataType)[(id<MTLLegacyArgument>)argument bufferDataType];
-    }
-    return MTIArgumentDataTypeInvalid;
-}
 
 static inline void MTIArgumentsEncoderEncodeBytes(MTLFunctionType functionType, id<MTLCommandEncoder> encoder, const void * bytes, NSUInteger length, NSUInteger index) {
     switch (functionType) {
@@ -172,14 +67,14 @@ __attribute__((objc_subclassing_restricted))
 @property (nonatomic) BOOL used;
 @property (nonatomic, strong) NSError *error;
 @property (nonatomic, strong, readonly) id<MTLCommandEncoder> encoder;
-@property (nonatomic, strong, readonly) id argument;
+@property (nonatomic, strong, readonly) id<MTLBinding> argument;
 @property (nonatomic, readonly) MTLFunctionType functionType;
 
 @end
 
 @implementation MTIFunctionArgumentEncodingProxyImplementation
 
-- (instancetype)initWithEncoder:(id<MTLCommandEncoder>)encoder functionType:(MTLFunctionType)functionType argument:(id)argument {
+- (instancetype)initWithEncoder:(id<MTLCommandEncoder>)encoder functionType:(MTLFunctionType)functionType argument:(id<MTLBinding>)argument {
     if (self = [super init]) {
         _encoder = encoder;
         _functionType = functionType;
@@ -193,8 +88,9 @@ __attribute__((objc_subclassing_restricted))
 - (void)encodeBytes:(const void *)bytes length:(NSUInteger)length {
     NSAssert(_encoder != nil, @"An encoding proxy can only encode/reportError once.");
     if (_encoder) {
-        NSUInteger expectedSize = MTIArgumentGetBufferDataSize(_argument);
-        NSUInteger index = MTIArgumentGetIndex(_argument);
+        id<MTLBufferBinding> bufferBinding = [_argument conformsToProtocol:@protocol(MTLBufferBinding)] ? (id<MTLBufferBinding>)_argument : nil;
+        NSUInteger expectedSize = bufferBinding.bufferDataSize;
+        NSUInteger index = _argument.index;
         if (expectedSize == 0 || index == NSNotFound) {
             _error = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": _argument}));
             _used = YES;
@@ -219,13 +115,13 @@ __attribute__((objc_subclassing_restricted))
 
 @implementation MTIFunctionArgumentsEncoder
 
-+ (BOOL)encodeArguments:(NSArray *)arguments values:(NSDictionary<NSString *,id> *)parameters functionType:(MTLFunctionType)functionType encoder:(id<MTLCommandEncoder>)encoder error:(NSError * __autoreleasing *)inOutError {
-    
-    for (id argument in arguments) {
-        if (!MTIArgumentIsBuffer(argument)) {
++ (BOOL)encodeArguments:(NSArray<id<MTLBinding>> *)arguments values:(NSDictionary<NSString *,id> *)parameters functionType:(MTLFunctionType)functionType encoder:(id<MTLCommandEncoder>)encoder error:(NSError * __autoreleasing *)inOutError {
+
+    for (id<MTLBinding> binding in arguments) {
+        if (binding.type != MTLBindingTypeBuffer) {
             continue;
         }
-        NSString *argumentName = MTIArgumentGetName(argument);
+        NSString *argumentName = binding.name;
         if (argumentName.length == 0) {
             continue;
         }
@@ -233,18 +129,19 @@ __attribute__((objc_subclassing_restricted))
         if (!value) {
             continue;
         }
-        
-        NSUInteger index = MTIArgumentGetIndex(argument);
-        NSUInteger dataSize = MTIArgumentGetBufferDataSize(argument);
-        MTLDataType dataType = MTIArgumentGetBufferDataType(argument);
-        
+
+        id<MTLBufferBinding> bufferBinding = (id<MTLBufferBinding>)binding;
+        NSUInteger index = binding.index;
+        NSUInteger dataSize = bufferBinding.bufferDataSize;
+        MTLDataType dataType = bufferBinding.bufferDataType;
+
         if (index == NSNotFound || dataSize == 0 || dataType == MTIArgumentDataTypeInvalid) {
             if (inOutError != nil) {
-                *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": argument, @"Value": value ?: [NSNull null]}));
+                *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": binding, @"Value": value ?: [NSNull null]}));
             }
             return NO;
         }
-        
+
         if ([value isKindOfClass:[NSNumber class]]) {
             NSNumber *number = value;
             switch (dataType) {
@@ -296,7 +193,7 @@ __attribute__((objc_subclassing_restricted))
                 } break;
                 default: {
                     if (inOutError != nil) {
-                        *inOutError = MTIErrorCreate(MTIErrorParameterDataTypeMismatch, (@{@"Argument": argument, @"Value": value}));
+                        *inOutError = MTIErrorCreate(MTIErrorParameterDataTypeMismatch, (@{@"Argument": binding, @"Value": value}));
                     }
                     return NO;
                 } break;
@@ -312,7 +209,7 @@ __attribute__((objc_subclassing_restricted))
             };
             if (dataSize != size) {
                 if (inOutError != nil) {
-                    *inOutError = MTIErrorCreate(MTIErrorParameterDataSizeMismatch, (@{@"Argument": argument, @"Value": value}));
+                    *inOutError = MTIErrorCreate(MTIErrorParameterDataSizeMismatch, (@{@"Argument": binding, @"Value": value}));
                 }
                 return NO;
             }
@@ -331,15 +228,15 @@ __attribute__((objc_subclassing_restricted))
             static Class<MTIFunctionArgumentEncoding> SIMDValueEncoder;
             static dispatch_once_t onceToken;
             dispatch_once(&onceToken, ^{
-                Class encoder = NSClassFromString(@"MTISIMDArgumentEncoder");
-                if ([encoder conformsToProtocol:@protocol(MTIFunctionArgumentEncoding)]) {
-                    SIMDValueEncoder = encoder;
+                Class encoderClass = NSClassFromString(@"MTISIMDArgumentEncoder");
+                if ([encoderClass conformsToProtocol:@protocol(MTIFunctionArgumentEncoding)]) {
+                    SIMDValueEncoder = encoderClass;
                 }
             });
             if (SIMDValueEncoder) {
-                MTIFunctionArgumentEncodingProxyImplementation *proxy = [[MTIFunctionArgumentEncodingProxyImplementation alloc] initWithEncoder:encoder functionType:functionType argument:argument];
+                MTIFunctionArgumentEncodingProxyImplementation *proxy = [[MTIFunctionArgumentEncodingProxyImplementation alloc] initWithEncoder:encoder functionType:functionType argument:binding];
                 NSError *encoderError;
-                [SIMDValueEncoder encodeValue:value argument:argument proxy:proxy error:&encoderError];
+                [SIMDValueEncoder encodeValue:value argument:binding proxy:proxy error:&encoderError];
                 NSError *error = encoderError ?: proxy.error;
                 if (error) {
                     if (inOutError != nil) {
@@ -350,19 +247,19 @@ __attribute__((objc_subclassing_restricted))
                 if (!proxy.used) {
                     [proxy invalidate];
                     if (inOutError != nil) {
-                        *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": argument, @"Value": value}));
+                        *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": binding, @"Value": value}));
                     }
                     return NO;
                 }
             } else {
                 if (inOutError != nil) {
-                    *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": argument, @"Value": value}));
+                    *inOutError = MTIErrorCreate(MTIErrorUnsupportedParameterType, (@{@"Argument": binding, @"Value": value}));
                 }
                 return NO;
             }
         }
     }
-    
+
     return YES;
 }
 @end

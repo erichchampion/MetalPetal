@@ -304,30 +304,6 @@
         return nil;
     }
     
-    #if TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST && !TARGET_OS_TV
-    //Workaround for #64. See https://github.com/MetalPetal/MetalPetal/issues/64
-    if (![renderingContext.context.device supportsFeatureSet:MTLFeatureSet_iOS_GPUFamily2_v1]) {
-        NSError *error;
-        MTIImagePromiseRenderTarget *renderTarget = [renderingContext.context newRenderTargetWithReusableTextureDescriptor:textureDescriptor.newMTITextureDescriptor error:&error];
-        if (error) {
-            if (inOutError) {
-                *inOutError = error;
-            }
-            return nil;
-        }
-        id<MTLBlitCommandEncoder> commandEncoder = [renderingContext.commandBuffer blitCommandEncoder];
-        if (!commandEncoder) {
-            if (inOutError) {
-                *inOutError = MTIErrorCreate(MTIErrorFailedToCreateCommandEncoder, nil);
-            }
-            return nil;
-        }
-        [commandEncoder copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(texture.width, texture.height, texture.depth) toTexture:renderTarget.texture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
-        [commandEncoder endEncoding];
-        return renderTarget;
-    }
-    #endif
-    
     if (@available(iOS 12.0, macOS 10.14, *)) {
         id<MTLBlitCommandEncoder> blitCommandEncoder = [renderingContext.commandBuffer blitCommandEncoder];
         [blitCommandEncoder optimizeContentsForGPUAccess:texture];
